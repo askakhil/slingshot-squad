@@ -1,6 +1,6 @@
 # Purpose — Slingshot Squad
 
-**What:** an original 3D slingshot physics game for iPhone played with a PS5 DualSense. Tilt the controller to aim (gyro), squeeze R2 to pull back, release to fire at a destructible block tower. Haptics and adaptive triggers sell the stretch and the impact.
+**What:** an original 3D slingshot physics game for iPhone and Mac played with a PS5 DualSense. Tilt the controller to aim (gyro), squeeze R2 to pull back, release to fire at a destructible block tower. Haptics and adaptive triggers sell the stretch and the impact.
 
 **Hook:** the projectiles wear your friends' faces. Import a photo, Vision finds and crops the face, and it is textured onto the bird.
 

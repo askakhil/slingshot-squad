@@ -4,12 +4,13 @@
 Read, in order: `docs/PURPOSE.md` → `docs/FEATURES.md` → `docs/devlog/INDEX.md` → newest file in `docs/devlog/days/`.
 **At the end of every work session** (mandatory): append to today's `docs/devlog/days/YYYY-MM-DD.md` (good and bad, verified vs not), add/update the row in `docs/devlog/INDEX.md`, and update `docs/FEATURES.md`. Rules: `docs/devlog/README.md`.
 
-iOS 17+ SwiftUI + SceneKit game. An original slingshot physics game: aim with DualSense gyro, R2 for power, release to fire at a destructible 3D tower. Birds wear friends' faces (photo → Vision face crop → texture). Not a recreation of any existing game: own name, characters, art and levels.
+iOS 17+ and macOS 14+ (one multiplatform target) SwiftUI + SceneKit game. An original slingshot physics game: aim with DualSense gyro, R2 for power, release to fire at a destructible 3D tower. Birds wear friends' faces (photo → Vision face crop → texture). Not a recreation of any existing game: own name, characters, art and levels.
 
 ## Constraints
 - Apple only (iOS, Swift). Everything free: Xcode, free Apple ID sideloading (7-day expiry), no TestFlight/App Store, no paid APIs.
 - Input: GameController (`GCController`, `GCDualSenseGamepad`: motion, adaptive triggers, haptics). The Simulator has no controller motion; unit-test pure logic with `xcodebuild test`.
-- Landscape only.
+- Landscape only on iPhone; resizable window (min 900×520) on Mac.
+- Shared code by default; use `#if os(macOS)` / `#if os(iOS)` only for real platform differences. No Mac Catalyst.
 - User is an AI engineer, new to SceneKit/GameController/SwiftUI. Keep explanations short.
 
 ## Roadmap
@@ -32,7 +33,9 @@ iOS 17+ SwiftUI + SceneKit game. An original slingshot physics game: aim with Du
 ```
 xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'generic/platform=iOS' build
 xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'platform=macOS' -allowProvisioningUpdates -derivedDataPath build test
 ```
+Mac app after a build: `open build/Build/Products/Debug/SlingshotSquad.app`.
 Device runs (team set to the personal team `2M3R52NDU3`):
 ```
 xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'generic/platform=iOS' -allowProvisioningUpdates -derivedDataPath build build
