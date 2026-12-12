@@ -6,11 +6,12 @@ iOS 17+, Swift/SwiftUI + SceneKit, Apple-only, free to build (free Apple ID side
 
 ## Status (2026-12-12)
 
-Scaffold only: empty app that builds, one unit-tested Core type.
+Milestone 1 (controller readout) built and installed on an iPhone; not yet tried with a controller.
 
 | Feature | State |
 |---|---|
 | Project scaffold, launch-power mapping | Builds, unit-tested |
+| Controller readout: pitch, roll, L2/R2, sticks, buttons | Installed on device, untested with a controller |
 
 Full list: `docs/FEATURES.md`. Day-by-day history (good and bad): `docs/devlog/INDEX.md`.
 

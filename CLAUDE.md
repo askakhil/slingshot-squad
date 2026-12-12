@@ -26,11 +26,17 @@ iOS 17+ SwiftUI + SceneKit game. An original slingshot physics game: aim with Du
 - Small commits to `main` (solo project).
 
 ## Layout
-`SlingshotSquad/{App,UI,Core}` now; add `Game`, `Input`, `Characters`, `Multiplayer`, `Resources/Levels` as milestones need them. `SlingshotSquadTests`, `Config/Info.plist`, `docs/` (`PURPOSE.md`, `FEATURES.md`, `devlog/`). Folders are synchronized groups: new files appear in Xcode without editing the project file.
+`SlingshotSquad/{App,UI,Core,Input}` now; add `Game`, `Characters`, `Multiplayer`, `Resources/Levels` as milestones need them. `SlingshotSquadTests`, `Config/Info.plist`, `docs/` (`PURPOSE.md`, `FEATURES.md`, `devlog/`). Folders are synchronized groups: new files appear in Xcode without editing the project file.
 
 ## Build
 ```
 xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'generic/platform=iOS' build
 xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
 ```
-Device runs (team set to the personal team `2M3R52NDU3`): open in Xcode, select the iPhone, Run.
+Device runs (team set to the personal team `2M3R52NDU3`):
+```
+xcodebuild -project SlingshotSquad.xcodeproj -scheme SlingshotSquad -destination 'generic/platform=iOS' -allowProvisioningUpdates -derivedDataPath build build
+xcrun devicectl device install app --device <udid> build/Build/Products/Debug-iphoneos/SlingshotSquad.app
+xcrun devicectl device process launch --terminate-existing --device <udid> com.askakhil.slingshotsquad
+```
+Launch fails while the phone is locked; unlock it first.
