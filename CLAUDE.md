@@ -4,14 +4,14 @@
 Read, in order: `docs/PURPOSE.md` → `docs/FEATURES.md` → `docs/devlog/INDEX.md` → newest file in `docs/devlog/days/`.
 **At the end of every work session** (mandatory): append to today's `docs/devlog/days/YYYY-MM-DD.md` (good and bad, verified vs not), add/update the row in `docs/devlog/INDEX.md`, and update `docs/FEATURES.md`. Rules: `docs/devlog/README.md`.
 
-iOS 17+ and macOS 14+ (one multiplatform target) SwiftUI + SceneKit game. An original slingshot physics game: aim with DualSense gyro, R2 for power, release to fire at a destructible 3D tower. Birds wear friends' faces (photo → Vision face crop → texture). Not a recreation of any existing game: own name, characters, art and levels.
+iOS 18+ and macOS 15+ (one multiplatform target) SwiftUI + RealityKit game. An original slingshot physics game: aim with DualSense gyro, R2 for power, release to fire at a destructible 3D tower. Birds wear friends' faces (photo → Vision face crop → texture). Not a recreation of any existing game: own name, characters, art and levels.
 
 ## Constraints
 - Apple only (iOS, Swift). Everything free: Xcode, free Apple ID sideloading (7-day expiry), no TestFlight/App Store, no paid APIs.
 - Input: GameController (`GCController`, `GCDualSenseGamepad`: motion, adaptive triggers, haptics). The Simulator has no controller motion; unit-test pure logic with `xcodebuild test`.
 - Landscape only on iPhone; resizable window (min 900×520) on Mac.
 - Shared code by default; use `#if os(macOS)` / `#if os(iOS)` only for real platform differences. No Mac Catalyst.
-- User is an AI engineer, new to SceneKit/GameController/SwiftUI. Keep explanations short.
+- User is an AI engineer, new to RealityKit/GameController/SwiftUI. Keep explanations short.
 
 ## Roadmap
 1. Controller readout: live pitch, roll, trigger values on screen.
@@ -22,7 +22,7 @@ iOS 17+ and macOS 14+ (one multiplatform target) SwiftUI + SceneKit game. An ori
 6. Multiplayer: local co-op first, GameKit later.
 
 ## Conventions
-- Keep SceneKit/GameController/Vision code thin (`Game/`, `Input/`, `Characters/`); put aim math, power curves, scoring and level rules in plain Swift types (`Core/`) with unit tests.
+- Keep RealityKit/GameController/Vision code thin (`Game/`, `Input/`, `Characters/`); put aim math, power curves, scoring and level rules in plain Swift types (`Core/`) with unit tests.
 - SwiftUI + Observation (`@Observable`).
 - Small commits to `main` (solo project).
 

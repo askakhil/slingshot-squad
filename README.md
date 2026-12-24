@@ -1,31 +1,35 @@
 # Slingshot Squad
 
-Aim with a PS5 controller's gyro, pull R2 for power, release to fling a bird with your friend's face on it at a 3D block tower. An original slingshot physics game.
+Two original games in one app for iPhone and Mac. Every shape, picture and sound is made by code.
 
-iPhone (iOS 17+) and Mac (macOS 14+) from one app target. Swift/SwiftUI + SceneKit, Apple-only, free to build (free Apple ID sideloading). Needs a DualSense (or any extended gamepad) paired to the iPhone or Mac.
+**Wick and the Lighthouse.** A 3D platformer. You are a small walking lantern who climbs a lighthouse and relights its lamp. On an iPhone it can stand on your own floor or table.
 
-## Status (2026-12-12)
+![Wick climbing the lighthouse](docs/images/wick.jpg)
 
-Milestone 1 (controller readout) builds for iPhone and Mac; installed on an iPhone; not yet tried with a controller.
+**Slingshot Siege.** Pull, let go, and bring a tower down in five shots.
 
-| Feature | State |
+![Slingshot Siege](docs/images/siege.jpg)
+
+## Status (2026-12-24)
+
+| What | State |
 |---|---|
-| Project scaffold, launch-power mapping | Builds, unit-tested |
-| Controller readout: pitch, roll, L2/R2, sticks, buttons | Installed on device, untested with a controller |
-| Mac version (same target, macOS 14+) | Builds, unit tests pass; not opened yet |
+| Both games on the Mac | Playable, 60 fps on an M1 Pro, 36 tests pass |
+| Both games on iPhone | Build. Wick tried with touch in the simulator |
+| Wick in AR, vibration, controller, glasses or TV from the phone | Built, not yet tried on real hardware |
 
 Full list: `docs/FEATURES.md`. Day-by-day history (good and bad): `docs/devlog/INDEX.md`.
 
 ## Run
 
-1. Pair a DualSense (hold PS + Create until the light flashes): iPhone Settings → Bluetooth, or Mac System Settings → Bluetooth.
-2. Open `SlingshotSquad.xcodeproj`, pick your iPhone or "My Mac", set Team to your Apple ID, Run.
+Open `SlingshotSquad.xcodeproj`, pick "My Mac" or your iPhone, set Team to your Apple ID, Run. Needs iOS 18 or macOS 15.
 
-## Roadmap
+| | Wick | Siege |
+|---|---|---|
+| Mac | Arrow keys or WASD, space to jump, drag to look | Point, drag back, let go |
+| iPhone | Left thumb to run, right thumb to jump | Touch to aim, drag back, let go |
+| Controller | Left stick, A or Cross | Right stick, R2 |
 
-1. Controller readout: live pitch, roll and trigger values on screen.
-2. 3D scene: slingshot, projectile, physics, destructible block tower.
-3. Gyro aim, R2 power, release-to-fire, recenter button, haptics.
-4. Friends' faces: import a photo, crop the face with Vision, texture it onto the bird.
-5. Levels, scoring, polish.
-6. Multiplayer: local co-op first, GameKit later.
+## Next
+
+Try AR, vibration and the glasses on a real phone, then gyro aim, friends' faces on the projectiles, more levels, and playing together.
