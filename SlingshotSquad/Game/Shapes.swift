@@ -55,7 +55,8 @@ enum Mat {
     }
     static func glow(_ c: SIMD3<Float>, _ power: Float) -> PhysicallyBasedMaterial { var m = plain(c * 0.15, 1); m.emissiveColor = .init(color: .init(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)); m.emissiveIntensity = power; return m }
     static func clear(_ c: SIMD3<Float>, _ opacity: Float, power: Float = 0, picture: TextureResource? = nil) -> PhysicallyBasedMaterial {
-        var m = power > 0 ? glow(c, power) : plain(c, 0.9); m.blending = .transparent(opacity: picture.map { .init(scale: opacity, texture: .init($0)) } ?? .init(floatLiteral: opacity)); m.faceCulling = .none; return m
+        var m = power > 0 ? glow(c, power) : plain(c, 0.9); m.blending = .transparent(opacity: picture.map { .init(scale: opacity, texture: .init($0)) } ?? .init(floatLiteral: opacity)); m.faceCulling = .none; if power > 0 { m.specular = 0.0; m.roughness = 1.0 } // light has no surface, so it must not reflect the sky
+        return m
     }
 }
 
