@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The game screen: the 3D picture with the score on top.
 struct SiegeView: View {
+    let level: Int
+    let leave: () -> Void
     @State private var game: Siege?
     @State private var problem: String?
 
@@ -11,11 +13,12 @@ struct SiegeView: View {
             Color.black.ignoresSafeArea()
             if let game {
                 #if os(iOS)
-                if BigScreen.shared.connected { OnBigScreen { SiegeSurface(game: game) }.overlay { SiegePad(game: game) } } else { SiegeCanvas(game: game).ignoresSafeArea() }
+                WantsBigScreen()
+                if BigScreen.shared.connected { OnBigScreen { SiegeCanvas(game: game); ScoreView(game: game, onTV: true).sofaSized() }.overlay { SiegePad(game: game) } } else { SiegeCanvas(game: game).ignoresSafeArea() }
                 #else
                 SiegeCanvas(game: game).ignoresSafeArea()
                 #endif
-                ScoreView(game: game)
+                ScoreView(game: game, leave: leave)
             } else if let problem {
                 Text(problem).foregroundStyle(.white).padding()
             } else {
@@ -26,7 +29,7 @@ struct SiegeView: View {
         .task {
             guard game == nil else { return }; try? await Task.sleep(for: .milliseconds(80))
             guard let device = MTLCreateSystemDefaultDevice() else { problem = "This device can't draw the game."; return }
-            do { let g = try await Siege(device: device); g.sounds.start(); game = g } catch { problem = "The rooftop didn't load: \(error.localizedDescription)" }
+            do { let g = try await Siege(device: device, level: level); g.sounds.start(); game = g } catch { problem = "The rooftop didn't load: \(error.localizedDescription)" }
         }
     }
 }
@@ -48,17 +51,20 @@ private struct SiegePad: View {
 
 private struct ScoreView: View {
     let game: Siege
+    var onTV = false
+    var leave: () -> Void = {}
+    private let gold = Color(red: 1, green: 0.74, blue: 0.2)
 
     var body: some View {
         VStack {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(game.round.down) of \(game.round.pieces) down").font(.title2.weight(.semibold)).monospacedDigit()
-                    if game.round.used == 0 { Text("Drag back to pull, let go to fire. Hit the red drum.").font(.callout).opacity(0.85) }
+                    Text(game.round.used == 0 ? "\(game.tower.name). \(game.tower.hint)" : game.shot == .bomb ? "Bomb: goes off when it hits" : game.shot == .triple ? "Triple: splits in three" : " ").font(.callout).opacity(0.85)
                 }
                 Spacer()
                 HStack(spacing: 7) {
-                    ForEach(0..<game.round.shots, id: \.self) { i in Circle().fill(i < game.round.left ? Color(red: 1, green: 0.74, blue: 0.2) : .white.opacity(0.22)).frame(width: 14, height: 14) }
+                    ForEach(game.tower.shots.indices, id: \.self) { i in badge(game.tower.shots[i], spent: i < game.round.used, now: i == game.round.used) }
                 }
                 .accessibilityElement().accessibilityLabel("\(game.round.left) shots left").padding(.top, 7)
             }
@@ -71,14 +77,29 @@ private struct ScoreView: View {
         .overlay {
             if game.round.state != .playing {
                 VStack(spacing: 14) {
-                    Text(game.round.state == .won ? "Tower down" : "Still standing").font(.largeTitle.weight(.bold))
+                    Text(game.round.state != .won ? "Still standing" : game.isLast ? "The whole skyline is yours" : "Tower down").font(.largeTitle.weight(.bold))
                     if game.round.state == .won { HStack { ForEach(0..<3, id: \.self) { Image(systemName: $0 < game.round.stars ? "star.fill" : "star") } }.font(.title).foregroundStyle(Color(red: 1, green: 0.74, blue: 0.2)).accessibilityLabel("\(game.round.stars) of 3 stars") }
                     else { Text("\(game.round.down) of \(game.round.pieces) pieces down").font(.title3) }
-                    Button("Play again") { game.restart() }.buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                    if game.isLast && game.round.state == .won { Text("Six towers down. \(game.progress.marks(.siege, of: Tower.all.count)) of \(Tower.all.count * 3) stars earned.") }
+                    if !onTV { EndButtons(next: game.round.state == .won && !game.isLast ? "Next tower" : nil, again: game.round.state == .won ? "Play again" : "Try again", tint: Color(red: 0.86, green: 0.36, blue: 0.10), goOn: game.next, repeatIt: game.restart, levels: leave) }
                 }
                 .foregroundStyle(.white).padding(32).background(.black.opacity(0.55), in: .rect(cornerRadius: 22))
             }
         }
+    }
+}
+
+private extension ScoreView {
+    /// One shot in the row at the top: gold for a ball, blue dots for a triple, a dark fuse for a bomb.
+    func badge(_ k: Tower.Shot, spent: Bool, now: Bool) -> some View {
+        Group {
+            switch k {
+            case .ball: Circle().fill(gold).frame(width: 15, height: 15)
+            case .triple: HStack(spacing: 2) { ForEach(0..<3, id: \.self) { _ in Circle().fill(Color(red: 0.35, green: 0.70, blue: 1)).frame(width: 9, height: 9) } }
+            case .bomb: Circle().fill(Color(white: 0.1)).stroke(.orange, lineWidth: 2).frame(width: 17, height: 17).overlay { Image(systemName: "flame.fill").font(.system(size: 9)).foregroundStyle(.orange) }
+            }
+        }
+        .opacity(spent ? 0.22 : 1).padding(5).background { if now && !spent { Capsule().strokeBorder(.white, lineWidth: 1.5) } }
     }
 }
 

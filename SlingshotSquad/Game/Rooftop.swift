@@ -16,7 +16,7 @@ typealias Tint = UIColor
 @MainActor
 struct Rooftop {
     let root = Entity()
-    let tower = Entity()
+    let tower = Entity(), walls = Entity() // the pieces to knock down, and the steel in the way
     let backdrop = Entity() // sky, sea and city: far enough away to be photographed once for reflections
     private var deck = Entity()
     let sky: CGImage
@@ -44,7 +44,7 @@ struct Rooftop {
         addSky(); addLights(); addCity(to: backdrop); root.addChild(backdrop)
         backdrop.visit { $0.components.set(DynamicLightShadowComponent(castsShadow: false)) } // or the sun's own disc would shade the roof
         addDeck(to: deck); addNeon(to: deck); deck = Merge.flatten(deck); root.addChild(deck)
-        addTower(); root.addChild(tower)
+        for e in [tower, walls] { e.position = [1.6, 0, -5.2]; e.orientation = simd_quatf(angle: -0.22, axis: [0, 1, 0]); root.addChild(e) }
     }
 
     /// Call once, with a picture of the backdrop taken all the way round from the centre of the roof. The wet floor then shows it,
@@ -236,23 +236,6 @@ struct Rooftop {
         }
         sign("SQUAD", 0.92, [1, 0.13, 0.42], [-6.6, 3.5, -3.95], 0); sign("open late", 0.42, [0.10, 0.85, 1], [7.4, 2.5, -2.2], -1.35)
         let frame = surface([0.05, 0.05, 0.07], rough: 0.5); for x in [-7.8, -5.4] as [Float] { box([0.06, 1.0, 0.06], [x, 3.3, -4.05], frame, in: e) }; box([3.2, 0.05, 0.05], [-6.6, 3.06, -4.02], frame, in: e)
-    }
-
-    // MARK: the target
-
-    private func addTower() {
-        let grain = Paint.normals(512, strength: 1.6) { u, v in Paint.noise(u * 6, v * 90, period: 90, seed: 7) * 0.7 + smooth(0, 0.03, abs((v * 5).truncatingRemainder(dividingBy: 1) - 0.5)) * 0.8 }
-        let board = Paint.texture(512, 512, .color) { u, v in let g = Paint.noise(u * 5, v * 80, period: 80, seed: 7), gap = smooth(0, 0.025, abs((v * 5).truncatingRemainder(dividingBy: 1) - 0.5)), edge = min(min(u, 1 - u), min(v, 1 - v)), rim = 1 - smooth(0.085, 0.095, edge); return SIMD4(mix([0.40, 0.22, 0.11], [0.68, 0.43, 0.23], g) * (0.3 + 0.7 * max(gap, rim)) * (rim > 0.5 ? 0.82 : 1), 1) }
-        var crate = PhysicallyBasedMaterial(); crate.baseColor = .init(texture: .init(board)); crate.normal = .init(texture: .init(grain)); crate.roughness = 0.62
-        let plank = surface([0.50, 0.33, 0.20], rough: 0.6, normal: grain), drum = surface([0.75, 0.16, 0.12], rough: 0.34, metal: 0.2), teal = surface([0.06, 0.42, 0.45], rough: 0.36, metal: 0.2)
-        func solid(_ m: ModelEntity, _ s: ShapeResource, _ kg: Float, _ at: SIMD3<Float>, _ turn: Float = 0) { m.position = at; m.orientation = simd_quatf(angle: turn, axis: [0, 1, 0]); m.components.set(CollisionComponent(shapes: [s])); m.components.set(PhysicsBodyComponent(shapes: [s], mass: kg, material: .generate(friction: 0.5, restitution: 0.08), mode: .dynamic)); tower.addChild(m) }
-        func cube(_ a: Float, _ at: SIMD3<Float>, _ t: Float = 0) { solid(ModelEntity(mesh: .generateBox(size: a, cornerRadius: 0.012), materials: [crate]), .generateBox(size: [a, a, a]), 6, at, t) }
-        func barrel(_ m: PhysicallyBasedMaterial, _ at: SIMD3<Float>) { solid(ModelEntity(mesh: .generateCylinder(height: 0.8, radius: 0.27), materials: [m]), .generateBox(size: [0.42, 0.8, 0.42]), 9, at) }
-        func beam(_ at: SIMD3<Float>, _ l: Float = 2.5) { solid(ModelEntity(mesh: .generateBox(size: [l, 0.09, 0.7], cornerRadius: 0.01), materials: [plank]), .generateBox(size: [l, 0.09, 0.7]), 5, at) }
-        cube(0.8, [-0.95, 0.4, 0], 0.03); cube(0.8, [0.95, 0.4, 0], -0.04); barrel(teal, [0, 0.4, 0]); beam([0, 0.845, 0], 2.7)
-        cube(0.7, [-0.75, 1.24, 0], -0.06); cube(0.7, [0.75, 1.24, 0], 0.05); barrel(drum, [0, 1.29, 0]); tower.children[tower.children.count - 1].name = "fuel"; beam([0, 1.735, 0], 2.2)
-        cube(0.6, [-0.42, 2.08, 0], 0.09); cube(0.6, [0.42, 2.08, 0], -0.05); beam([0, 2.425, 0], 1.5); cube(0.5, [0, 2.72, 0], 0.4)
-        tower.position = [1.6, 0, -5.2]; tower.orientation = simd_quatf(angle: -0.22, axis: [0, 1, 0])
     }
 }
 

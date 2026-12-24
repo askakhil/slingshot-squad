@@ -10,35 +10,41 @@ import simd
 final class Siege {
     private(set) var round: Round
     private(set) var pull: Float = 0
-    private let roof = Rooftop()
+    private(set) var index: Int
+    var tower: Tower { Tower.all[index] }
+    var isLast: Bool { index == Tower.all.count - 1 }
+    /// What the next shot is.
+    var shot: Tower.Shot? { round.left > 0 ? tower.shots[round.used] : nil }
+    @ObservationIgnored var progress = Progress.shared
+    private let roof = Rooftop(), bricks = Bricks()
     private let stage: Stage
     private var camera: Entity { stage.camera }
-    private let hand = Entity(), pouch = Entity(), flash = Entity(), dots: [ModelEntity], bands: [ModelEntity]
+    private let hand = Entity(), pouch = Entity(), fires = (0..<4).map { _ in Fireball() }, dots: [ModelEntity], bands: [ModelEntity]
     @ObservationIgnored private var clock: Float = 0
     @ObservationIgnored private var starts: [Transform] = []
-    @ObservationIgnored private var balls: [ModelEntity] = []
-    @ObservationIgnored private var fuelGone = false
-    @ObservationIgnored private var flashAge: Float = 9
+    @ObservationIgnored private var balls: [Ball] = []
+    @ObservationIgnored private var blown: Set<Int> = []         // drums that have gone off
+    @ObservationIgnored private var fuses: [Int: Float] = [:]    // drums about to, and how long they have left
+    @ObservationIgnored private var slow: Float = 0              // real seconds of slow motion left
     @ObservationIgnored private var sinceShot: Float = 9
     @ObservationIgnored private var shake: Float = 0
     @ObservationIgnored private var drag = SIMD2<Float>.zero
     @ObservationIgnored private var yaw: Float = 0
     @ObservationIgnored private var pitch: Float = 0
     @ObservationIgnored private var trigger: Float = 0
-    @ObservationIgnored private var wasGone = false
+    @ObservationIgnored private var recorded = false
+    @ObservationIgnored private var ended: Float = 0             // seconds since this go finished
+    private struct Ball { let body: ModelEntity, kind: Tower.Shot; var speed: SIMD3<Float>, age: Float = 0 }
     let sling = Slingshot(), sounds = Sounds()
 
-    private let smoke = Paint.texture(256, 256, .raw) { u, v in
-        let d = SIMD2(u - 0.5, v - 0.5) * 2, r = simd_length(d), n = Paint.clouds(u * 5, v * 5, period: 5, octaves: 4, seed: 61)
-        return SIMD4(repeating: (1 - smooth(0.25, 0.95, r + (n - 0.47) * 1.3)) * (1 - smooth(0.8, 1, r)))
-    }
-    private static let puffs = 26, reach: Float = 2.4, force: Float = 6
+    private static let reach: Float = 2.4, force: Float = 6
+    private let gold = Mat.plain([0.95, 0.70, 0.10], 0.3), iron = Mat.plain([0.06, 0.06, 0.08], 0.35, metal: 0.6), blue = Mat.plain([0.10, 0.50, 0.95], 0.3)
     static let eye = SIMD3<Float>(-0.2, 1.65, 2.6)
 
-    init(device: MTLDevice) async throws {
+    init(device: MTLDevice, level index: Int = 0) async throws {
+        self.index = index; round = Round(Tower.all[index])
         let around = try await Surroundings.photograph(roof, device: device); roof.finish(reflecting: around)
         stage = try await Stage(device: device, light: around, view: 55); stage.look.exposure = 1.1; stage.renderer.lighting.intensityExponent = 0.5; stage.renderer.entities.append(roof.root)
-        round = Round(pieces: roof.tower.children.count); starts = roof.tower.children.map(\.transform)
 
         func paint(_ c: SIMD3<Float>, _ rough: Float) -> PhysicallyBasedMaterial { var m = PhysicallyBasedMaterial(); m.baseColor = .init(tint: .init(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)); m.roughness = .init(floatLiteral: rough); return m }
         func shine(_ c: SIMD3<Float>, _ p: Float) -> PhysicallyBasedMaterial { var m = paint(.zero, 1); m.emissiveColor = .init(color: .init(red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: 1)); m.emissiveIntensity = p; return m }
@@ -51,14 +57,22 @@ final class Siege {
         func stick(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ r: Float) { let s = ModelEntity(mesh: .generateCylinder(height: simd_length(b - a), radius: r), materials: [wood]); s.position = (a + b) / 2; s.orientation = simd_quatf(from: [0, 1, 0], to: simd_normalize(b - a)); hand.addChild(s) }
         stick([0, -0.30, 0], [0, -0.10, 0], 0.017); stick([0, -0.105, 0], [-0.085, 0.02, 0], 0.013); stick([0, -0.105, 0], [0.085, 0.02, 0], 0.013)
         hand.position = [0, -0.13, -0.62]; camera.addChild(hand); bands.forEach { hand.addChild($0) }
-        pouch.addChild(ModelEntity(mesh: .generateSphere(radius: 0.030), materials: [paint([0.95, 0.70, 0.10], 0.3)])); let cup = ModelEntity(mesh: .generateBox(size: [0.055, 0.035, 0.012], cornerRadius: 0.006), materials: [leather]); cup.position.z = 0.028; pouch.addChild(cup); hand.addChild(pouch)
+        pouch.addChild(ModelEntity(mesh: .generateSphere(radius: 0.030), materials: [gold])); let cup = ModelEntity(mesh: .generateBox(size: [0.055, 0.035, 0.012], cornerRadius: 0.006), materials: [leather]); cup.position.z = 0.028; pouch.addChild(cup); hand.addChild(pouch)
         hand.visit { $0.components.set(DynamicLightShadowComponent(castsShadow: false)) }
         dots.forEach { $0.isEnabled = false; $0.components.set(DynamicLightShadowComponent(castsShadow: false)); roof.root.addChild($0) }
-        let puff = MeshResource.generatePlane(width: 2, height: 2) // a fireball is a bunch of puffs that fly out, cool down and thin away
-        for _ in 0..<Siege.puffs { let e = ModelEntity(mesh: puff, materials: [shine([1, 0.5, 0.15], 6)]); e.components.set(DynamicLightShadowComponent(castsShadow: false)); flash.addChild(e) }; flash.isEnabled = false
-        let l = Entity(); l.components.set(PointLightComponent(color: .orange, intensity: 260000, attenuationRadius: 14)); flash.addChild(l); roof.root.addChild(flash)
-        aim(x: 0.5, y: 0.5)
+        fires.forEach { roof.root.addChild($0.root) }; build(); aim(x: 0.5, y: 0.5)
     }
+
+    private func build() {
+        for e in Array(roof.tower.children) + Array(roof.walls.children) { e.removeFromParent() }
+        tower.parts.forEach { roof.tower.addChild(bricks.piece($0)) }; tower.walls.forEach { roof.walls.addChild(bricks.wall($0)) }; starts = roof.tower.children.map(\.transform)
+    }
+
+    /// On to the next tower after a win, otherwise this one again.
+    func next() { if round.state == .won && !isLast { open(index + 1) } else { restart() } }
+
+    /// Puts up another tower.
+    func open(_ i: Int) { guard Tower.all.indices.contains(i) else { return }; index = i; restart() }
 
     // MARK: what the player does
 
@@ -79,71 +93,84 @@ final class Siege {
         let look = SIMD2(pad.rightThumbstick.xAxis.value, pad.rightThumbstick.yAxis.value); if pull == 0, simd_length(look) > 0.12 { yaw = min(max(yaw + look.x * dt * 1.3, -0.82), 1.28); pitch = min(max(pitch + look.y * dt * 0.9, -0.48), 0.42) }
         let r = pad.rightTrigger.value; if r > trigger { trigger = r; if r > 0.08 { stretch([0, r]); Haptics.shared.trigger(pull: pull) } }
         else if trigger > 0.08, r < trigger - 0.2 || r < 0.05 { release(); trigger = r; Haptics.shared.trigger(pull: nil) } else if trigger <= 0.08 { trigger = r }
-        if pad.buttonA.isPressed && round.state != .playing { restart() }
+        if pad.buttonA.isPressed && ended > 1.2 { next() }
     }
 
     func release() {
         defer { drag = .zero; pull = 0 }
         guard pull > 0, let v = sling.velocity(yaw: yaw, pitch: pitch, drag: drag), round.fire() else { return }
         Haptics.shared.play(.snap(pull)); sounds.play(.snap)
-        let s = ShapeResource.generateSphere(radius: 0.22), b = ModelEntity(mesh: .generateSphere(radius: 0.22), materials: [(pouch.children[0] as! ModelEntity).model!.materials[0]])
-        b.position = muzzle; b.components.set(CollisionComponent(shapes: [s])); var body = PhysicsBodyComponent(shapes: [s], mass: 14, material: .generate(friction: 0.5, restitution: 0.25), mode: .dynamic); body.isContinuousCollisionDetectionEnabled = true
-        b.components.set(body); b.components.set(PhysicsMotionComponent(linearVelocity: v, angularVelocity: [-9, 0, 0])); roof.root.addChild(b); balls.append(b); sinceShot = 0
+        let kind = tower.shots[round.used - 1]
+        if kind == .triple { let side = simd_normalize(simd_cross(v, [0, 1, 0])), k = simd_length(v) * 0.075; for n in [-1, 0, 1] as [Float] { throwBall(kind, v + side * k * n, radius: 0.17, mass: 9, from: muzzle + side * 0.36 * n) } }
+        else { throwBall(kind, v, radius: 0.22, mass: 14, from: muzzle) }
+        sinceShot = 0
     }
 
+    private func throwBall(_ kind: Tower.Shot, _ v: SIMD3<Float>, radius r: Float, mass: Float, from p: SIMD3<Float>) {
+        let s = ShapeResource.generateSphere(radius: r), b = ModelEntity(mesh: .generateSphere(radius: r), materials: [colour(kind)]); b.position = p; b.components.set(CollisionComponent(shapes: [s]))
+        if kind == .bomb { let f = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [Mat.glow([1, 0.55, 0.15], 8)]); f.position.y = r; b.addChild(f) }
+        var body = PhysicsBodyComponent(shapes: [s], mass: mass, material: .generate(friction: 0.5, restitution: 0.25), mode: .dynamic); body.isContinuousCollisionDetectionEnabled = true
+        b.components.set(body); b.components.set(PhysicsMotionComponent(linearVelocity: v, angularVelocity: [-9, 0, 0])); roof.root.addChild(b); balls.append(Ball(body: b, kind: kind, speed: v))
+    }
+
+    private func colour(_ k: Tower.Shot) -> PhysicallyBasedMaterial { switch k { case .ball: gold; case .triple: blue; case .bomb: iron } }
+
+    /// Fresh pieces rather than moved ones, so nothing is still spinning from last time.
     func restart() {
-        for (p, t) in zip(roof.tower.children, starts) { p.isEnabled = true; p.transform = t; p.components.set(PhysicsMotionComponent()) }
-        balls.forEach { $0.removeFromParent() }; balls = []; fuelGone = false; round = Round(pieces: starts.count); drag = .zero; pull = 0; sinceShot = 9
+        balls.forEach { $0.body.removeFromParent() }; balls = []; blown = []; fuses = [:]; slow = 0; recorded = false; build(); round = Round(tower); drag = .zero; pull = 0; sinceShot = 9
     }
 
     private var muzzle: SIMD3<Float> { Siege.eye + Slingshot.direction(yaw: yaw, pitch: pitch) * 0.7 - [0, 0.12, 0] }
 
+    /// Where the pieces still up are, drums marked. The scripted player in the tests aims with this.
+    var standing: [(at: SIMD3<Float>, drum: Bool)] { zip(roof.tower.children, starts).filter { $0.isEnabled && !Round.isDown(start: $1.translation, now: $0.position, tipped: simd_act($0.orientation, [0, 1, 0]).y < 0.6) }.map { ($0.0.position(relativeTo: nil), $0.0.name == "fuel") } }
+    /// The sliding steel, if there is any.
+    var gate: SIMD3<Float>? { zip(tower.walls, roof.walls.children).first { $0.0.travel != .zero }.map { $0.1.position(relativeTo: nil) } }
+
     // MARK: each frame
 
     private func step(_ dt: Float) {
-        readPad(dt); clock += dt; sinceShot += dt; flashAge += dt; shake *= exp(-6 * dt)
+        readPad(dt); clock += dt; sinceShot += dt; shake *= exp(-6 * dt)
         camera.position = Siege.eye + SIMD3(sin(clock * 71), sin(clock * 83), 0) * shake * 0.05
         camera.orientation = simd_quatf(angle: -yaw, axis: [0, 1, 0]) * simd_quatf(angle: pitch, axis: [1, 0, 0])
         let shown: Float = pull > 0.001 ? pull : 0, wobble = pull == 0 ? sin(sinceShot * 60) * exp(-sinceShot * 9) * 0.05 : 0
-        pouch.position = [min(max(drag.x, -1), 1) * 0.06 * (shown > 0 ? 1 : 0), 0.012 - shown * 0.05, 0.03 + shown * 0.20 - wobble]; pouch.children[0].isEnabled = round.left > 0 && sinceShot > 0.35
+        pouch.position = [min(max(drag.x, -1), 1) * 0.06 * (shown > 0 ? 1 : 0), 0.012 - shown * 0.05, 0.03 + shown * 0.20 - wobble]; pouch.children[0].isEnabled = round.left > 0 && sinceShot > 0.35; if let shot { (pouch.children[0] as? ModelEntity)?.model?.materials = [colour(shot)] }
         for (b, x) in zip(bands, [-0.085, 0.085] as [Float]) { let a = SIMD3<Float>(x, 0.012, 0), c = pouch.position + [x * 0.3, 0, 0.02], d = c - a; b.position = (a + c) / 2; b.orientation = simd_quatf(from: [0, 0, 1], to: simd_normalize(d)); b.scale = [1 - shown * 0.35, 1, simd_length(d)] }
         let v = pull > 0 ? sling.velocity(yaw: yaw, pitch: pitch, drag: drag) : nil
         for (d, p) in zip(dots, Slingshot.path(from: muzzle, velocity: v ?? .zero, step: 0.045, count: dots.count)) { d.isEnabled = v != nil && p.y > 0; d.position = p }
 
+        for (w, e) in zip(tower.walls, roof.walls.children) where w.travel != .zero { e.position = w.position(at: clock) }
+        for i in balls.indices { // a bomb goes off when anything changes its flight
+            let now = balls[i].body.components[PhysicsMotionComponent.self]?.linearVelocity ?? .zero; balls[i].age += dt
+            if balls[i].kind == .bomb, balls[i].age > 0.05, simd_distance(now, balls[i].speed - [0, 9.81 * dt, 0]) > 1.5 { blast(at: balls[i].body.position, 0.85); balls[i].body.position.y = -99 }; balls[i].speed = now
+        }
         let pieces = Array(roof.tower.children); var down = 0, moving = false
-        for (p, s) in zip(pieces, starts) {
-            if Round.isDown(start: s.translation, now: p.position) { down += 1 }
-            if p.position.y < -40 { p.isEnabled = false } else if let m = p.components[PhysicsMotionComponent.self], simd_length(m.linearVelocity) > 0.15 { moving = true }
-            if p.name == "fuel", !fuelGone, simd_length(p.position - s.translation) > 0.05, sinceShot < 4 { explode(p) }
+        for (i, (p, s)) in zip(pieces, starts).enumerated() {
+            if blown.contains(i) || Round.isDown(start: s.translation, now: p.position, tipped: simd_act(p.orientation, [0, 1, 0]).y < 0.6) { down += 1 }
+            if p.position.y < -40 { p.isEnabled = false } else if p.isEnabled, let m = p.components[PhysicsMotionComponent.self], simd_length(m.linearVelocity) > 0.15 { moving = true }
+            guard p.name == "fuel", !blown.contains(i), round.used > 0 else { continue }
+            if let left = fuses[i] { fuses[i] = left - dt; if left <= dt { blown.insert(i); p.isEnabled = false; blast(at: p.position(relativeTo: nil), 1) } } else if simd_length(p.position - s.translation) > 0.05 { fuses[i] = 0.02 }
         }
-        balls.removeAll { if $0.position.y < -40 { $0.removeFromParent(); return true }; return false }
-        if down > round.down && fuelGone == wasGone { Haptics.shared.play(.hit); sounds.play(.knock) }; wasGone = fuelGone
-        round.update(down: down, settled: sinceShot > 2.5 && (!moving || sinceShot > 8))
-        flash.isEnabled = flashAge < 1.3
-        if flash.isEnabled { burn(flashAge) }
+        balls.removeAll { if $0.body.position.y < -40 { $0.body.removeFromParent(); return true }; return false }
+        if down > round.down && shake < 0.5 { Haptics.shared.play(.hit); sounds.play(.knock) }
+        let playing = round.state == .playing; round.update(down: down, settled: sinceShot > 2.5 && fuses.count == blown.count && (!moving || sinceShot > 8))
+        if playing && round.state == .won && !recorded { recorded = true; progress.finished(.siege, index, marks: round.stars); sounds.play(.won); Haptics.shared.play(.won) }
+        ended = round.state == .playing ? 0 : ended + dt
+        if isLast, round.state == .won, ended > 0.8, ended < 7, Int(ended * 2) != Int((ended - dt) * 2), let f = fires.first(where: { !$0.busy }) { f.start(at: [Float.random(in: -5...7), Float.random(in: 4...7), -13], power: 1.6); if Int(ended * 2) % 2 == 0 { sounds.play(.boom) } } // fireworks for the last tower
+        fires.forEach { $0.update(dt, facing: camera.orientation) }
     }
 
-    private func burn(_ t: Float) {
-        for i in 0..<Siege.puffs {
-            guard let e = flash.children[i] as? ModelEntity, var m = e.model?.materials.first as? PhysicallyBasedMaterial else { continue }
-            let r = { (k: Int) in Paint.hash(i, k, 77) }, a = r(1) * 2 * .pi, up = r(2) * 1.5 - 0.35, out = simd_normalize(SIMD3(cos(a), up, sin(a))) * (0.35 + r(3) * 1.25), life = 0.55 + r(4) * 0.75, k = min(t / life, 1), hot = exp(-t * (3 + r(6) * 3))
-            e.position = out * 0.8 * (1 - exp(-t * 6)) + [0, t * t * 0.9, 0]; e.scale = SIMD3(repeating: (0.28 + r(5) * 0.42) * (0.45 + 1.4 * sqrt(k))); e.orientation = camera.orientation * simd_quatf(angle: r(7) * 6.28 + t * (r(8) - 0.5), axis: [0, 0, 1])
-            m.emissiveColor = .init(color: .init(red: 1, green: CGFloat(0.20 + 0.36 * hot), blue: CGFloat(0.03 + 0.12 * hot * hot), alpha: 1)); m.emissiveIntensity = 7 * hot; m.baseColor = .init(tint: .init(red: 0.10, green: 0.08, blue: 0.09, alpha: 1))
-            m.blending = .transparent(opacity: .init(scale: (1 - k) * 0.9, texture: .init(smoke))); e.model?.materials = [m]
-        }
-        flash.children[Siege.puffs].components[PointLightComponent.self]?.intensity = 260000 * exp(-t * 7)
-    }
-
-    /// The red drum goes off when something knocks it.
-    private func explode(_ drum: Entity) {
-        Haptics.shared.play(.boom); sounds.play(.boom); fuelGone = true; flashAge = 0; shake = 1; let at = drum.position(relativeTo: nil); flash.position = at
-        for p in Array(roof.tower.children) + balls { guard let e = p as? ModelEntity, let m = e.physicsBody?.massProperties.mass else { continue }
-            let d = e.position(relativeTo: nil) - at, r = simd_length(d), away = r > 0.05 ? d / r : [0, 1, 0]; if r > Siege.reach { continue }
-            e.applyLinearImpulse((away + [0, 0.55, 0]) * m * Siege.force * (1 - r / Siege.reach), relativeTo: nil); e.applyAngularImpulse(simd_cross(away, [0, 1, 0]) * m * 0.25, relativeTo: nil) }
+    /// Something goes off: everything near is thrown outwards and other drums close by catch.
+    private func blast(at: SIMD3<Float>, _ power: Float) {
+        Haptics.shared.play(.boom); sounds.play(.boom); shake = 1; slow = 0.55; (fires.first { !$0.busy } ?? fires[0]).start(at: at, power: power); let reach = Siege.reach * power
+        for (i, p) in roof.tower.children.enumerated() where p.name == "fuel" && !blown.contains(i) && fuses[i] == nil && simd_length(p.position(relativeTo: nil) - at) < reach { fuses[i] = 0.14 }
+        for p in Array(roof.tower.children) + balls.map(\.body) { guard p.isEnabled, let e = p as? ModelEntity, let m = e.physicsBody?.massProperties.mass else { continue }
+            let d = e.position(relativeTo: nil) - at, r = simd_length(d), away = r > 0.05 ? d / r : [0, 1, 0]; if r > reach { continue }
+            e.applyLinearImpulse((away + [0, 0.55, 0]) * m * Siege.force * power * (1 - r / reach), relativeTo: nil); e.applyAngularImpulse(simd_cross(away, [0, 1, 0]) * m * 0.25, relativeTo: nil) }
     }
 
     /// Moves the world on by `dt` and draws it. `output` must be writable from a compute shader.
     @discardableResult func draw(to output: MTLTexture, dt: Float, present: MTLDrawable? = nil, finished: (@Sendable () -> Void)? = nil) throws -> MTLCommandBuffer {
-        step(dt); return try stage.draw(to: output, dt: dt, clock: clock, present: present, finished: finished)
+        slow = max(slow - dt, 0); let dt = dt * (slow > 0 ? 0.35 : 1); step(dt); return try stage.draw(to: output, dt: dt, clock: clock, present: present, finished: finished)
     }
 }

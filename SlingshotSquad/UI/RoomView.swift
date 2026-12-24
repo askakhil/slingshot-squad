@@ -63,19 +63,18 @@ private struct RoomCanvas: UIViewRepresentable {
         #endif
         v.renderOptions.insert(.disableMotionBlur); v.renderOptions.insert(.disableDepthOfField)
         // an invisible floor: it catches the island's shadow and hides what is under the water
-        let floor = ModelEntity(mesh: .generatePlane(width: 60, depth: 60), materials: [OcclusionMaterial(receivesDynamicLighting: true)]); floor.position.y = -0.455; game.world.root.addChild(floor)
-        if let sun = game.world.root.findEntity(named: "sun") { sun.components[DirectionalLightComponent.self]?.intensity = 2600; sun.components.set(DirectionalLightComponent.Shadow(maximumDistance: 5, depthBias: 1)) }
-        holder.addChild(game.world.root); holder.isEnabled = false; v.scene.addAnchor(holder)
+        let floor = ModelEntity(mesh: .generatePlane(width: 60, depth: 60), materials: [OcclusionMaterial(receivesDynamicLighting: true)]); floor.position.y = -0.455; game.root.addChild(floor)
+        holder.addChild(game.root); holder.isEnabled = false; v.scene.addAnchor(holder)
         updates = v.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in MainActor.assumeIsolated { self?.frame(Float(e.deltaTime)) } }
         return v
     }
 
-    func stop() { updates?.cancel(); view?.session.pause(); game.world.root.removeFromParent(); view = nil }
+    func stop() { updates?.cancel(); view?.session.pause(); game.root.removeFromParent(); view = nil }
 
     private func frame(_ dt: Float) {
         guard let view else { return }; let eye = view.cameraTransform
         if !room.placed { search(view, eye, dt) }
-        scale += (room.size.block - scale) * min(dt * 10, 1); let root = game.world.root; root.scale = SIMD3(repeating: scale); root.position.y = 0.455 * scale
+        scale += (room.size.block - scale) * min(dt * 10, 1); let root = game.root; root.scale = SIMD3(repeating: scale); root.position.y = 0.455 * scale
         guard room.placed else { return }
         let look = simd_act(holder.orientation(relativeTo: nil).inverse, simd_act(eye.rotation, [0, 0, -1])), up = simd_act(holder.orientation(relativeTo: nil).inverse, simd_act(eye.rotation, [0, 1, 0]))
         var f = SIMD2(look.x, look.z); if simd_length(f) < 0.35 { f = SIMD2(up.x, up.z) }; f = simd_length(f) > 0.01 ? simd_normalize(f) : [0, -1] // looking straight down, "forward" is the top of the screen

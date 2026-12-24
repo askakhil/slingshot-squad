@@ -61,16 +61,23 @@ final class WickFigure {
 @MainActor
 final class SnufferFigure {
     let root = Entity()
-    private let bell = Entity(); private var feet: [Entity] = [], gone: Float = 0, clock: Float = 0
-    init() {
-        let pewter = Mat.plain([0.36, 0.34, 0.46], 0.34, metal: 0.85), dark = Mat.plain([0.06, 0.05, 0.10], 0.7), brass = Mat.plain([0.70, 0.46, 0.22], 0.35, metal: 0.9)
+    private let bell = Entity(); private var feet: [Entity] = [], gone: Float = 0, clock: Float = 0, squash: Float = 0, leap: Float = 1, size: Float = 1
+    private let halo = Entity()
+    /// `grand` makes the Great Snuffer: twice the size, crowned, and with angrier eyes.
+    init(grand: Bool = false) {
+        size = grand ? 2.15 : 1; let pewter = Mat.plain(grand ? [0.26, 0.18, 0.36] : [0.36, 0.34, 0.46], 0.34, metal: 0.85), eye = Mat.glow(grand ? [1, 0.22, 0.10] : [0.72, 0.36, 1], grand ? 6 : 3.5), dark = Mat.plain([0.06, 0.05, 0.10], 0.7), brass = Mat.plain([0.70, 0.46, 0.22], 0.35, metal: 0.9)
         root.addChild(bell)
         bell.add(Shapes.lathe([[0.30, 0.14], [0.37, 0.12], [0.385, 0.15], [0.345, 0.24], [0.28, 0.42], [0.18, 0.60], [0.075, 0.70], [0, 0.72]]), pewter); bell.add(Shapes.lathe([[0, 0.16], [0.33, 0.16]]), dark, scale: [1, -1, 1])
         bell.add(Shapes.ring(0.375, 0.022), brass, [0, 0.14, 0]); bell.add(Shapes.ball(0.05, 8), brass, [0, 0.735, 0]); bell.add(Shapes.ring(0.085, 0.02, around: 20), brass, [0, 0.83, -0.02], turn: simd_quatf(angle: .pi / 2, axis: [1, 0, 0]))
         for x in [-1, 1] as [Float] {
-            bell.add(Shapes.ball(1, 10), dark, [x * 0.115, 0.38, 0.262], scale: [0.078, 0.070, 0.03], turn: simd_quatf(angle: -0.4, axis: [1, 0, 0])); bell.add(Shapes.ball(1, 8), Mat.glow([0.72, 0.36, 1], 3.5), [x * 0.11, 0.375, 0.288], scale: [0.036, 0.040, 0.016])
+            bell.add(Shapes.ball(1, 10), dark, [x * 0.115, 0.38, 0.262], scale: [0.078, 0.070, 0.03], turn: simd_quatf(angle: -0.4, axis: [1, 0, 0])); bell.add(Shapes.ball(1, 8), eye, [x * 0.11, 0.375, 0.288], scale: [0.036, 0.040, 0.016])
             bell.add(.generateBox(size: [0.17, 0.045, 0.05], cornerRadius: 0.018), pewter, [x * 0.115, 0.452, 0.262], turn: simd_quatf(angle: x * 0.42, axis: [0, 0, 1]))
             let f = root.add(Shapes.ball(1, 8), dark, scale: [0.09, 0.055, 0.13]); feet.append(f)
+        }
+        if grand {
+            let gold = Mat.plain([1, 0.72, 0.25], 0.22, metal: 1); bell.add(Shapes.ring(0.20, 0.03), gold, [0, 0.60, 0])
+            for i in 0..<7 { let a = Float(i) / 7 * 2 * .pi; bell.add(Shapes.lathe([[0.045, 0], [0, 0.17]], around: 8), gold, [sin(a) * 0.20, 0.61, cos(a) * 0.20]); bell.add(Shapes.ball(0.022, 6), eye, [sin(a) * 0.20, 0.79, cos(a) * 0.20]) }
+            for i in 0..<4 { let a = Float(i) / 4 * 2 * .pi; halo.add(Shapes.star, Mat.glow([1, 0.8, 0.3], 3), [sin(a) * 0.34, 0, cos(a) * 0.34], scale: SIMD3(repeating: 0.08)) }; halo.position.y = 0.98; root.addChild(halo); root.scale = SIMD3(repeating: size)
         }
     }
     func update(_ s: Climb.Snuffer, heading: SIMD3<Float>, _ dt: Float) {
@@ -79,5 +86,17 @@ final class SnufferFigure {
         root.orientation = simd_slerp(root.orientation, simd_quatf(angle: atan2(heading.x, heading.z), axis: [0, 1, 0]), min(dt * 6, 1))
         let hop = abs(sin(clock * 6)); bell.position.y = hop * 0.05; bell.scale = [1 - hop * 0.03, 1 + hop * 0.05, 1 - hop * 0.03]; bell.orientation = simd_quatf(angle: sin(clock * 6) * 0.08, axis: [0, 0, 1])
         for (i, f) in feet.enumerated() { let a = clock * 6 + Float(i) * .pi; f.position = [i == 0 ? -0.14 : 0.14, 0.05 + max(sin(a), 0) * 0.06, cos(a) * 0.09] }
+    }
+
+    func slam() { leap = 0 }
+    func hit() { squash = 1 }
+
+    /// The Great Snuffer: stomps round after you, sways with stars round its head after a hit, and shrinks away when beaten.
+    func update(_ b: Climb.Boss, at p: SIMD3<Float>, facing d: SIMD3<Float>, _ dt: Float) {
+        clock += dt; squash = max(squash - dt * 2.4, 0); leap = min(leap + dt * 3, 1); gone = b.alive ? 0 : gone + dt; root.isEnabled = gone < 0.9; halo.isEnabled = b.dazed > 0 && b.hits > 0; halo.orientation = simd_quatf(angle: clock * 5, axis: [0, 1, 0])
+        let k = b.alive ? 1 : max(1 - gone / 0.9, 0.01); root.position = p + [0, sin(leap * .pi) * 0.25, 0]; root.scale = SIMD3(repeating: size * k)
+        root.orientation = b.alive ? simd_slerp(root.orientation, simd_quatf(angle: atan2(d.x, d.z), axis: [0, 1, 0]), min(dt * 5, 1)) : simd_quatf(angle: gone * 16, axis: [0, 1, 0])
+        let still = b.dazed > 0, pace: Float = 7 + Float(b.hits) * 2, hop = still ? 0 : abs(sin(clock * pace)), flat = squash * 0.5; bell.position.y = hop * 0.07; bell.scale = [1 + flat * 0.5, 1 - flat, 1 + flat * 0.5]; bell.orientation = simd_quatf(angle: still && b.hits > 0 ? sin(clock * 4) * 0.22 : sin(clock * pace) * 0.10, axis: [0, 0, 1])
+        for (i, f) in feet.enumerated() { let a = clock * pace + Float(i) * .pi; f.position = [i == 0 ? -0.14 : 0.14, 0.05 + (still ? 0 : max(sin(a), 0) * 0.08), still ? 0.05 : cos(a) * 0.09] }
     }
 }

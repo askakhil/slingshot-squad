@@ -13,12 +13,15 @@ Keep this file current; log the story of each change in `devlog/days/`.
 | 4 | 3D rooftop arena, physics, 12-piece tower with an exploding drum (RealityKit) | ✅ on Mac | 2026-12-24 | `Game/`; 60 fps in the window; two eyes 77 fps, plus TV view 49 fps, measured before the slingshot was added (M1 Pro) |
 | 5 | Controller for the slingshot: right stick aims, R2 pulls with resistance, letting go fires. Gyro aim still planned | 🟡 built, not tried with a controller | 2026-12-24 | `Game/Siege` |
 | 6 | Friends' faces on birds (Vision crop) | 🔵 | | Milestone 4 |
-| 7 | Scoring: five shots, stars, play again | ✅ unit-tested | 2026-12-24 | `Core/Slingshot`; one level so far, more planned |
+| 7 | Scoring: stars by shots used, play again | ✅ unit-tested | 2026-12-24 | `Core/Slingshot`; 85% of the pieces must fall |
 | 8 | Multiplayer (local co-op, then GameKit) | 🔵 | | Milestone 6 |
 | 11 | XR on the VITURE glasses: one view per eye, head tracking | 🔵 | | Needs a 3D mode the glasses accept |
 | 12 | TV view with its own camera; friends join from their phones | 🔵 | | TCL Q7 |
 | 13 | Slingshot Siege with mouse or touch: point, drag back, let go | 🟡 Mac: tested with scripted mouse events; iPhone: builds, not run | 2026-12-24 | `Game/Siege`, `UI/SiegeView` |
-| 14 | Wick and the Lighthouse: 3D platformer, one level | ✅ Mac (tests climb the whole level); 🟡 iPhone simulator | 2026-12-24 | `Core/Climb`, `Game/Lighthouse`, `Game/WickGame` |
+| 14 | Wick and the Lighthouse: 3D platformer, four lighthouses and a final boss | ✅ Mac (tests climb all four); 🟡 iPhone simulator | 2026-12-24 | `Core/Climb`, `Game/Lighthouse`, `Game/WickGame` |
 | 15 | Wick in AR: stands on a floor or table, three sizes | 🟡 builds, never run on a phone | 2026-12-24 | `UI/RoomView` |
 | 16 | Haptics with a strength slider, on the phone or a controller | 🟡 recipes unit-tested, never felt | 2026-12-24 | `Core/Feel`, `Input/Haptics` |
-| 17 | Big screen without a Mac: glasses or TV shows the game, phone is the controller | 🟡 builds, not tried | 2026-12-24 | `UI/BigScreen`; flat picture, no head tracking |
+| 17 | Big screen without a Mac: AirPlay, cable or glasses show the game and score, phone is the controller | 🟡 works with a simulated TV on iOS 27; not tried on a real one | 2026-12-24 | `UI/BigScreen`; flat picture, no head tracking. AR is mirrored instead |
+| 18 | Slingshot Siege campaign: six towers, bombs, triples, steel, a sliding gate, chain reactions | ✅ Mac (tests win all six) | 2026-12-24 | `Core/Towers`, `Game/Bricks` |
+| 19 | Progression: finishing opens the next level, best results saved | ✅ unit-tested, tried in the simulator | 2026-12-24 | `Core/Progress` |
+| 20 | Level pickers, next button, endings with fireworks | 🟡 simulator; endings only drawn off screen | 2026-12-24 | `UI/LevelsView` |

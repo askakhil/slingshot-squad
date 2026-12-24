@@ -7,6 +7,13 @@ import XCTest
 
 @MainActor
 final class WickTests: XCTestCase {
+    func testWinningIsRememberedAndTheNextLighthouseOpens() async throws {
+        let game = try await WickGame(device: nil); game.progress = Progress(nil); var guide = Guide(game.level), n = 0; game.autopilot = { guide.next($0) }
+        while !game.climb.won && n < 9000 { game.advance(1 / 60, forward: [0, -1], view: .init(angle: 0, axis: [0, 1, 0])); n += 1 }
+        XCTAssertTrue(game.hud.won); XCTAssertNotNil(game.progress.best(.wick, 0)); XCTAssertTrue(game.progress.isOpen(.wick, 1)); let place = game.root.children.count
+        game.autopilot = nil; try await game.open(1); XCTAssertEqual(game.index, 1); XCTAssertFalse(game.hud.won); XCTAssertEqual(game.root.children.count, place, "the old lighthouse should be gone")
+    }
+
     func testKeysMoveWickAndRestartPutsHimBack() async throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice()), game = try await WickGame(device: device)
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 320, height: 200, mipmapped: false); d.usage = [.shaderRead, .shaderWrite]; d.storageMode = .private

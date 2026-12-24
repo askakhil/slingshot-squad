@@ -30,14 +30,15 @@ struct Slingshot {
 /// One go at a tower: how many shots are left and how many pieces are down.
 struct Round: Equatable {
     enum State: Equatable { case playing, won, lost }
-    let shots: Int, pieces: Int
+    let shots: Int, pieces: Int, par: Int // par is the most shots that still earns three stars
     private(set) var used = 0
     private(set) var down = 0
     private(set) var state = State.playing
 
-    init(shots: Int = 5, pieces: Int) { self.shots = shots; self.pieces = pieces }
+    init(shots: Int = 5, pieces: Int, par: Int = 2) { self.shots = shots; self.pieces = pieces; self.par = par }
+    init(_ t: Tower) { self.init(shots: t.shots.count, pieces: t.goal, par: t.par) }
     var left: Int { shots - used }
-    var stars: Int { state != .won ? 0 : used <= 2 ? 3 : used == 3 ? 2 : 1 }
+    var stars: Int { state != .won ? 0 : used <= par ? 3 : used == par + 1 ? 2 : 1 }
 
     mutating func fire() -> Bool { guard state == .playing, left > 0 else { return false }; used += 1; return true }
 
@@ -48,8 +49,8 @@ struct Round: Equatable {
         if down == pieces { state = .won } else if left == 0 && settled { state = .lost }
     }
 
-    /// A piece is down once it has dropped or been pushed clear of where it stood.
-    static func isDown(start: SIMD3<Float>, now: SIMD3<Float>) -> Bool {
-        start.y - now.y > 0.25 || simd_length(SIMD2(now.x - start.x, now.z - start.z)) > 0.6
+    /// A piece is down once it has dropped, tipped over or been pushed clear of where it stood.
+    static func isDown(start: SIMD3<Float>, now: SIMD3<Float>, tipped: Bool = false) -> Bool {
+        tipped || start.y - now.y > 0.25 || simd_length(SIMD2(now.x - start.x, now.z - start.z)) > 0.6
     }
 }

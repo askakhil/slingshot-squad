@@ -3,6 +3,8 @@ import SwiftUI
 
 /// Wick and the Lighthouse. On a phone it stands in your room; on a Mac, or if you'd rather sit still, it has its own sky.
 struct WickView: View {
+    @State var level: Int
+    let leave: () -> Void
     @State private var game: WickGame?
     @State private var problem: String?
     @State private var inRoom = RoomSupport.available
@@ -12,11 +14,13 @@ struct WickView: View {
             Color.black.ignoresSafeArea()
             if let game {
                 #if os(iOS)
-                if inRoom { RoomView(game: game) } else if BigScreen.shared.connected { OnBigScreen { WickSurface(game: game) } } else { WickCanvas(game: game).ignoresSafeArea() }
+                if !inRoom { WantsBigScreen() }
+                if inRoom { RoomView(game: game) } else if BigScreen.shared.connected { OnBigScreen { WickCanvas(game: game); WickHud(game: game, onTV: true).sofaSized() } } else { WickCanvas(game: game).ignoresSafeArea() }
                 #else
                 WickCanvas(game: game).ignoresSafeArea()
                 #endif
-                WickHud(game: game)
+                WickHud(game: game, leave: leave)
+                if game.loading { Color.black.opacity(0.6).ignoresSafeArea(); ProgressView("Sailing to the next lighthouse").tint(.white).foregroundStyle(.white) }
             } else if let problem { Text(problem).foregroundStyle(.white).padding() } else { ProgressView("Building the island").tint(.white).foregroundStyle(.white) }
         }
         .overlay(alignment: .top) {
@@ -27,14 +31,17 @@ struct WickView: View {
         .task(id: inRoom) {
             game?.sounds.stop(); game = nil; try? await Task.sleep(for: .milliseconds(80)) // let the loading message appear before the heavy work
             guard let device = MTLCreateSystemDefaultDevice() else { problem = "This device can't draw the game."; return }
-            do { let g = try await WickGame(device: inRoom ? nil : device); guard !Task.isCancelled else { return }; g.sounds.start(); game = g } catch { problem = "The island didn't load: \(error.localizedDescription)" }
+            do { let g = try await WickGame(device: inRoom ? nil : device, level: level); guard !Task.isCancelled else { return }; g.sounds.start(); game = g } catch { problem = "The island didn't load: \(error.localizedDescription)" }
         }
+        .onChange(of: game?.index) { if let i = game?.index { level = i } }
         .onDisappear { game?.sounds.stop() }
     }
 }
 
 private struct WickHud: View {
     let game: WickGame
+    var onTV = false
+    var leave: () -> Void = {}
     private let gold = Color(red: 1, green: 0.76, blue: 0.28), ember = Color(red: 1, green: 0.42, blue: 0.30)
 
     var body: some View {
@@ -49,25 +56,27 @@ private struct WickHud: View {
                 }
             }
             if let note = h.note { Text(note).font(.headline).padding(.horizontal, 16).padding(.vertical, 8).background(.black.opacity(0.42), in: .capsule).padding(.top, 6).transition(.opacity) }
+            if let foe = h.boss { HStack(spacing: 6) { Text("The Great Snuffer").font(.headline); ForEach(0..<3, id: \.self) { Capsule().fill($0 < foe ? Color(red: 0.72, green: 0.36, blue: 1) : .white.opacity(0.25)).frame(width: 34, height: 9) } }.padding(.top, 4).accessibilityElement().accessibilityLabel("The Great Snuffer, \(foe) hits left") }
             Spacer()
         }
         .padding(.horizontal, 26).padding(.vertical, 20).padding(.leading, 44).foregroundStyle(.white).shadow(color: .black.opacity(0.45), radius: 5).allowsHitTesting(false)
         .animation(.snappy, value: h.note).animation(.snappy, value: h.sparks)
         #if os(iOS)
-        .overlay { if !h.won { TouchControls(game: game) } }
+        .overlay { if !h.won && !onTV { TouchControls(game: game) } }
         #endif
         .overlay(alignment: .bottom) {
             if h.won {
                 VStack(spacing: 12) {
-                    Text("The lamp is lit").font(.largeTitle.weight(.bold))
+                    Text(game.isLast ? "Every lamp is lit" : "The lamp is lit").font(.largeTitle.weight(.bold))
                     Text("\(h.seconds / 60):\(String(format: "%02d", h.seconds % 60)), \(h.sparks) of \(game.level.sparkTotal) sparks, \(h.embers) of 3 embers").font(.title3).monospacedDigit()
-                    Button("Climb again") { game.restart() }.buttonStyle(.borderedProminent).tint(ember).controlSize(.large).keyboardShortcut(.defaultAction)
+                    if game.isLast { Text("The Great Snuffer is gone and the whole coast can see again. \(game.progress.marks(.wick, of: Level.all.count)) of \(Level.all.count * 3) embers found.").multilineTextAlignment(.center).frame(maxWidth: 460) }
+                    if !onTV { EndButtons(next: game.isLast ? nil : "Next lighthouse", again: "Climb again", tint: ember, goOn: game.next, repeatIt: game.restart, levels: leave) }
                 }
                 .foregroundStyle(.white).padding(24).background(.black.opacity(0.5), in: .rect(cornerRadius: 22)).padding(.bottom, 26)
             }
         }
         #if os(macOS)
-        .overlay(alignment: .bottomLeading) { if h.seconds < 8 && !h.won { Text("Arrow keys or WASD to run, space to jump and again in the air. Drag to look around.").font(.callout).foregroundStyle(.white).shadow(radius: 4).padding(22) } }
+        .overlay(alignment: .bottomLeading) { if h.seconds < 8 && !h.won && game.index == 0 { Text("Arrow keys or WASD to run, space to jump and again in the air. Drag to look around.").font(.callout).foregroundStyle(.white).shadow(radius: 4).padding(22) } }
         #endif
     }
 }
